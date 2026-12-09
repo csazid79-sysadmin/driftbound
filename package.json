@@ -1,0 +1,12 @@
+{
+  "name": "driftbound",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build --no-bundle",
+    "steam-dist": "tauri build --no-bundle && node scripts/steam-dist.mjs"
+  },
+  "devDependencies": { "@tauri-apps/cli": "^2" }
+}

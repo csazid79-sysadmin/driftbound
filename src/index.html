@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Driftbound</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#06202c;font:14px system-ui,sans-serif;color:#fff;user-select:none}
+canvas{display:block}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;background:#06202cd9;z-index:10;overflow:auto;padding:16px;text-align:center}
+h1{font-size:52px;letter-spacing:6px;color:#ffd58a}
+button{font:600 16px system-ui;padding:11px 26px;min-width:260px;border:0;border-radius:8px;background:#e9a84c;color:#241505;cursor:pointer}
+button:hover{filter:brightness(1.12)}
+table{border-collapse:collapse;margin-top:8px}
+td,th{padding:3px 12px;border-bottom:1px solid #ffffff22;text-align:left}
+.hidden{display:none!important}
+.hud{position:fixed;top:0;bottom:0;pointer-events:none;text-shadow:0 1px 3px #000;overflow:hidden}
+.stats{position:absolute;left:10px;bottom:10px;width:170px}
+.bar{height:15px;background:#0008;border-radius:4px;margin-top:4px;position:relative;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0}
+.bar b{position:relative;font-size:11px;padding-left:5px;line-height:15px;display:block}
+.inv{position:absolute;left:10px;top:10px;background:#0007;padding:7px 10px;border-radius:7px;line-height:1.55;font-size:13px}
+.tools{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:3px;text-align:right}
+.tools span{background:#0007;padding:3px 9px;border-radius:5px;font-size:13px}
+.tools span.on{background:#e9a84c;color:#241505;text-shadow:none}
+.cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:22px;opacity:.8}
+.prompt{position:absolute;left:0;right:0;top:58%;text-align:center;font-weight:600;padding:0 10px}
+.msg{position:absolute;left:0;right:0;top:12%;text-align:center;color:#ffe3a8;font-weight:600;padding:0 190px}
+.menu{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#0b2a38f2;border:2px solid #e9a84c;border-radius:10px;padding:10px;width:min(370px,94%);max-height:94%;pointer-events:auto}
+.menu div{padding:5px 8px;border-radius:5px;cursor:pointer;font-size:13px}
+.menu div.sel{background:#e9a84c;color:#241505;text-shadow:none}
+.menu small{display:block;opacity:.8}
+input[type=text]{width:260px;padding:9px;border-radius:6px;border:0;font:16px monospace;text-align:center;text-transform:uppercase;user-select:text}
+select{padding:6px;border-radius:6px}
+#friends,#publics{display:flex;flex-direction:column;align-items:center;gap:6px}
+textarea{width:min(520px,92vw);height:80px;flex:none;font:11px monospace;border-radius:6px;padding:6px;word-break:break-all;user-select:text}
+#clock{position:fixed;top:8px;right:10px;z-index:3;background:#0007;padding:4px 10px;border-radius:6px}
+</style>
+</head>
+<body>
+<div id="title" class="screen">
+  <h1>DRIFTBOUND</h1>
+  <p>Lost at sea. Salvage, build, stay fed, and light a rescue beacon.</p>
+  <button id="solo">Singleplayer</button>
+  <button id="load" class="hidden">Continue saved voyage</button>
+  <button id="steamHost" class="hidden">Host Steam game</button>
+  <button id="steamJoin" class="hidden">Join Steam game</button>
+  <button id="invited" class="hidden">Accept Steam invite</button>
+  <button id="host">Host LAN game (codes)</button>
+  <button id="join">Join LAN game (codes)</button>
+  <p id="note"></p>
+  <p id="steam"></p>
+  <table>
+    <tr><td>Move</td><td>W A S D</td></tr>
+    <tr><td>Look</td><td>Mouse or ← →</td></tr>
+    <tr><td>Use tool (hold to charge)</td><td>Left click / Space</td></tr>
+    <tr><td>Interact / revive</td><td>E</td></tr>
+    <tr><td>Switch tool</td><td>Q / 1-4 / wheel</td></tr>
+    <tr><td>Craft menu</td><td>C (W/S to choose)</td></tr>
+    <tr><td>Eat / drink</td><td>F</td></tr>
+    <tr><td>Menu</td><td>Esc</td></tr>
+  </table>
+</div>
+<div id="lobby" class="screen hidden">
+  <h2 id="lobbyTitle"></h2>
+  <p id="step1"></p>
+  <textarea id="codeA" spellcheck="false"></textarea>
+  <button id="btnA"></button>
+  <p id="step2"></p>
+  <textarea id="codeB" spellcheck="false"></textarea>
+  <button id="btnB"></button>
+  <label id="useSaveRow"><input type="checkbox" id="useSave"> Host my saved voyage</label>
+  <p id="status"></p>
+  <button id="back">Back</button>
+</div>
+<div id="steamScreen" class="screen hidden">
+  <h2 id="sTitle"></h2>
+  <p id="sStatus"></p>
+  <div id="sHostBox">
+    <p><label>Who can join? <select id="sVis">
+      <option value="friends">Friends only</option>
+      <option value="code">Anyone with the code</option>
+      <option value="public">Public (listed)</option>
+    </select></label></p>
+  </div>
+  <button id="sCreate">Create lobby</button>
+  <input type="text" id="sCode" maxlength="16" spellcheck="false">
+  <button id="sCopy">Copy code</button>
+  <div id="sJoinBox">
+    <button id="sJoinCode">Join with code</button>
+    <h3>Friends</h3><div id="friends"></div>
+    <h3>Public games</h3><div id="publics"></div>
+  </div>
+  <button id="sInvite">Invite friend (Steam overlay)</button>
+  <button id="sRefresh">Refresh lists</button>
+  <label id="sSaveRow"><input type="checkbox" id="sSave"> Host my saved voyage</label>
+  <button id="sBack">Back</button>
+</div>
+<div id="pause" class="screen hidden">
+  <h2 id="pauseTitle">Paused</h2>
+  <p id="pauseText"></p>
+  <button id="resume">Resume</button>
+  <button id="save">Save voyage</button>
+  <button id="quit">Quit to title</button>
+</div>
+<div id="clock" class="hidden"></div>
+
+<script src="three.min.js"></script>
+<script>
+"use strict";
+if(!window.THREE){document.getElementById('title').innerHTML='<h2>Could not load the 3D library.</h2><p>Please reinstall the game.</p>';throw new Error('three.js missing');}
+const $=id=>document.getElementById(id);
+const S=2, DECK=0.45, SAVE='driftbound-save';
+const NAMES={wood:'Planks',plastic:'Plastic',leaf:'Fronds',scrap:'Scrap',raw:'Raw fish',cooked:'Cooked fish',fruit:'Fruit'};
+const TOOLS=['Grapple','Hammer','Spear','Rod'];
+const RECIPES=[
+ {id:'floor',name:'Raft floor',cost:{wood:2,plastic:2},desc:'Expand the raft'},
+ {id:'net',name:'Catch net',cost:{wood:3,leaf:4},desc:'Collects debris that drifts into it'},
+ {id:'purifier',name:'Water purifier',cost:{wood:4,plastic:3,leaf:2},desc:'Place on floor. Burns 1 plank per drink'},
+ {id:'grill',name:'Grill',cost:{wood:4,scrap:1},desc:'Place on floor. Cooks raw fish'},
+ {id:'sail',name:'Sail',cost:{wood:6,leaf:8},desc:'Drift faster, find more debris'},
+ {id:'spear',name:'Spear',cost:{wood:4,scrap:1},desc:'Drive off the shark',tool:2},
+ {id:'rod',name:'Fishing rod',cost:{wood:4,leaf:3},desc:'Catch fish',tool:3},
+ {id:'beacon',name:'Rescue beacon',cost:{wood:20,plastic:15,scrap:10},desc:'Place on floor. Wins the game'}
+];
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x8fd0ee);
+scene.fog=new THREE.Fog(0x8fd0ee,30,95);
+const hemi=new THREE.HemisphereLight(0xdff4ff,0x24505c,.75);
+const sun=new THREE.DirectionalLight(0xfff0d0,.8);
+scene.add(hemi,sun);
+
+const mats={};
+const mat=c=>mats[c]||(mats[c]=new THREE.MeshLambertMaterial({color:c}));
+function box(w,h,d,c,x=0,y=0,z=0,parent){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);if(parent)parent.add(m);return m;}
+function cyl(a,b,h,c,x=0,y=0,z=0,parent,seg=8){const m=new THREE.Mesh(new THREE.CylinderGeometry(a,b,h,seg),mat(c));m.position.set(x,y,z);if(parent)parent.add(m);return m;}
+
+const seaGeo=new THREE.PlaneGeometry(220,220,90,90);seaGeo.rotateX(-Math.PI/2);
+const sea=new THREE.Mesh(seaGeo,new THREE.MeshPhongMaterial({color:0x14829b,shininess:70,transparent:true,opacity:.9,flatShading:true}));
+scene.add(sea);
+const wave=(x,z,t)=>Math.sin(x*.45+t*1.4)*.09+Math.sin(z*.6+t*1.9)*.08;
+
+let G=null, players=[], hudEls=[], paused=true, last=performance.now();
+const keys={}, tapped={};
+let mouseDown=false, mouseTap=false;
+let me=0, net={role:null,pc:null,ch:null}, sounds=[];
+
+let AC=null;
+function beep(f,d=.1,type='triangle',v=.08){if(net.role==='host')sounds.push([f,d,type,v]);try{AC=AC||new AudioContext();const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}}
+
+const key=(x,z)=>x+','+z;
+const cellOf=v=>Math.round(v/S);
+const tileAt=(x,z)=>G.tiles.get(key(cellOf(x),cellOf(z)));
+
+function structureMesh(type){
+  const g=new THREE.Group();
+  if(type==='purifier'){cyl(.45,.35,.35,0x8a8f99,0,.2,0,g);g.userData.water=cyl(.36,.36,.04,0x6fd3ff,0,.39,0,g);box(.06,.9,.06,0xa9743f,.5,.45,0,g);}
+  if(type==='grill'){box(.9,.12,.6,0x333333,0,.55,0,g);for(const x of[-.38,.38])box(.08,.55,.5,0x555555,x,.27,0,g);g.userData.fire=box(.6,.12,.3,0xff7a1a,0,.35,0,g);g.userData.fish=box(.45,.1,.18,0xd9a0a0,0,.67,0,g);}
+  if(type==='sail'){cyl(.09,.11,3.6,0x8a5a2b,0,1.8,0,g);box(2,.09,.09,0x8a5a2b,0,3.2,0,g);box(1.8,2,.05,0xe8dcb5,0,2.1,.1,g);}
+  if(type==='beacon'){cyl(.3,.55,2.4,0xc0453a,0,1.2,0,g,6);g.userData.lamp=cyl(.28,.28,.4,0xffe066,0,2.6,0,g);}
+  return g;
+}
+function addTile(x,z,type='floor',hp=100){
+  const mesh=new THREE.Group();mesh.position.set(x*S,0,z*S);
+  if(type==='net'){
+    for(const o of[-.92,.92]){box(S,.18,.14,0x9b6a35,0,DECK-.2,o,mesh);box(.14,.18,S,0x9b6a35,o,DECK-.2,0,mesh);}
+    for(let i=-3;i<=3;i++){box(S-.2,.03,.04,0x5f7d3a,0,DECK-.2,i*.25,mesh);box(.04,.03,S-.2,0x5f7d3a,i*.25,DECK-.2,0,mesh);}
+  }else{
+    for(let i=0;i<4;i++)box(.47,.18,1.96,i%2?0xb07c43:0x9b6a35,-.73+i*.49,DECK-.09,0,mesh);
+    for(const o of[-.6,.6])cyl(.22,.22,1.9,0x3f78b5,o,.1,0,mesh).rotation.x=Math.PI/2;
+  }
+  scene.add(mesh);
+  const t={x,z,type,hp,mesh,s:null};G.tiles.set(key(x,z),t);return t;
+}
+function addStructure(t,type){const mesh=structureMesh(type);mesh.position.y=DECK;t.mesh.add(mesh);t.s={type,mesh,state:'empty',time:0};}
+function removeTile(t){scene.remove(t.mesh);G.tiles.delete(key(t.x,t.z));}
+
+const DEBRIS=['wood','wood','wood','plastic','plastic','leaf','leaf','scrap','barrel'];
+function debrisMesh(k){
+  const g=new THREE.Group();
+  if(k==='wood')box(1.1,.16,.26,0xb98549,0,0,0,g);
+  if(k==='plastic'){cyl(.2,.2,.55,0xbfe9f2,0,0,0,g).rotation.z=1.5;cyl(.08,.08,.14,0xe2554a,.34,0,0,g).rotation.z=1.5;}
+  if(k==='leaf')for(let i=0;i<3;i++)box(.85,.05,.2,0x4f9a3d,0,i*.03,0,g).rotation.y=i;
+  if(k==='scrap'){box(.45,.2,.35,0x77716b,0,0,0,g);box(.2,.3,.2,0x9a5b34,.15,.08,.1,g);}
+  if(k==='barrel'){cyl(.35,.35,.75,0xd07b28,0,.1,0,g,10);cyl(.37,.37,.1,0x3b3b3b,0,.1,0,g,10);}
+  return g;
+}
+function spawnDebris(initial){
+  const k=DEBRIS[Math.random()*DEBRIS.length|0],mesh=debrisMesh(k);
+  const x=(Math.random()-.5)*30, z=initial?-35+Math.random()*45:-40-Math.random()*8;
+  mesh.position.set(x,0,z);mesh.rotation.y=Math.random()*6;scene.add(mesh);
+  G.debris.push({id:++G.nextId,k,mesh,hooked:null});
+}
+function removeDebris(d){scene.remove(d.mesh);const i=G.debris.indexOf(d);if(i>=0)G.debris.splice(i,1);}
+function collect(d,p){
+  const got={};
+  if(d.k==='barrel'){for(const k of['wood','plastic','leaf','scrap'])got[k]=1+(Math.random()*2|0);got.fruit=1+(Math.random()*2|0);}
+  else got[d.k]=1;
+  for(const k in got)G.inv[k]+=got[k];
+  const text='+ '+Object.keys(got).map(k=>got[k]+' '+NAMES[k]).join(', ');
+  if(p)say(p,text);beep(520,.09);removeDebris(d);
+}
+
+function avatar(color){
+  const g=new THREE.Group();
+  cyl(.28,.34,.8,color,0,.65,0,g);
+  box(.42,.4,.4,0xe3b088,0,1.28,0,g);
+  cyl(.38,.38,.07,0xd8bd6a,0,1.52,0,g,12);cyl(.2,.24,.18,0xd8bd6a,0,1.62,0,g,12);
+  for(const x of[-.1,.1])box(.06,.06,.02,0x222222,x,1.32,-.21,g);
+  for(const x of[-.14,.14])box(.18,.3,.2,0x33414f,x,.13,0,g);
+  scene.add(g);return g;
+}
+function makePlayer(i){
+  const hook=new THREE.Group();
+  box(.35,.08,.08,0x555b66,0,0,0,hook);box(.08,.08,.3,0x555b66,.17,0,.1,hook);box(.08,.08,.3,0x555b66,-.17,0,.1,hook);
+  const rope=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xe8d6a0}));
+  rope.frustumCulled=false;hook.visible=rope.visible=false;scene.add(hook,rope);
+  const cam=new THREE.PerspectiveCamera(75,1,.1,200);cam.rotation.order='YXZ';
+  const held=new THREE.Group();held.position.set(.38,-.32,-.7);cam.add(held);scene.add(cam);
+  return{i,x:i?0:-2,z:1,yaw:0,pitch:-.3,hp:100,food:100,water:100,tool:0,have:[true,true,false,false],build:'floor',
+    charge:0,prevUse:false,hook:null,hookMesh:hook,rope,cam,held,heldTool:-1,mesh:avatar(i?0x8a4fc4:0x2f9c8a),
+    menu:false,sel:0,msg:'',msgT:0,prompt:'',fish:null,cool:0,revive:0,swing:0,prev:{}};
+}
+function setHeld(p){
+  if(p.heldTool===p.tool)return;p.heldTool=p.tool;const g=p.held;g.clear();
+  if(p.tool===0){box(.05,.05,.45,0x8a5a2b,0,0,0,g);box(.25,.05,.05,0x666d78,0,0,-.23,g);}
+  if(p.tool===1){box(.05,.05,.45,0x8a5a2b,0,0,0,g);box(.22,.13,.12,0x666d78,0,0,-.24,g);}
+  if(p.tool===2){box(.04,.04,1.1,0x8a5a2b,0,0,-.2,g);box(.07,.07,.2,0xcfd6dd,0,0,-.82,g);}
+  if(p.tool===3){box(.03,.03,1.2,0xc9a45c,0,.15,-.4,g).rotation.x=.35;}
+}
+function say(p,t){p.msg=t;p.msgT=3;}
+function sayAll(t){players.forEach(p=>say(p,t));}
+
+const shark=(()=>{
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.SphereGeometry(.5,10,8),mat(0x4d6474));body.scale.set(.8,.8,3);g.add(body);
+  const fin=new THREE.Mesh(new THREE.ConeGeometry(.35,.9,4),mat(0x3c505e));fin.position.set(0,.65,0);fin.scale.x=.25;g.add(fin);
+  const tail=box(.08,.8,.4,0x3c505e,0,.1,1.6,g);g.userData.tail=tail;
+  scene.add(g);return g;
+})();
+
+function clearWorld(){
+  if(!G)return;
+  G.tiles.forEach(t=>scene.remove(t.mesh));G.debris.forEach(d=>scene.remove(d.mesh));
+  players.forEach(p=>{scene.remove(p.mesh,p.hookMesh,p.rope,p.cam);});
+  hudEls.forEach(h=>h.root.remove());players=[];hudEls=[];G=null;
+}
+function startGame(count,data,guest){
+  clearWorld();me=guest?1:0;
+  G={count,tiles:new Map(),debris:[],t:0,spawn:0,won:false,over:false,nextId:0,end:null,
+     inv:{wood:0,plastic:0,leaf:0,scrap:0,raw:0,cooked:0,fruit:2},
+     shark:{state:'circle',timer:45,x:14,z:0,target:null,angle:0}};
+  for(let i=0;i<count;i++){players.push(makePlayer(i));hudEls.push(makeHud(i));}
+  if(guest){/* the host sends the world */}
+  else if(data){
+    G.t=data.t;Object.assign(G.inv,data.inv);
+    for(const a of data.tiles){const t=addTile(a.x,a.z,a.type,a.hp);if(a.s)addStructure(t,a.s);}
+    players.forEach((p,i)=>{const s=data.players[i]||data.players[0];Object.assign(p,{hp:s.hp,food:s.food,water:s.water,have:s.have.slice()});});
+  }else for(let x=-1;x<=0;x++)for(let z=0;z<=1;z++)addTile(x,z);
+  if(!guest)for(let i=0;i<22;i++)spawnDebris(true);
+  $('title').classList.add('hidden');$('lobby').classList.add('hidden');$('steamScreen').classList.add('hidden');$('clock').classList.remove('hidden');
+  resize();setPaused(false);lockMouse();
+  sayAll('Throw your grapple at floating debris. Open the craft menu to build.');
+}
+function saveGame(){
+  try{
+    localStorage.setItem(SAVE,JSON.stringify({t:G.t,inv:G.inv,
+      tiles:[...G.tiles.values()].map(t=>({x:t.x,z:t.z,type:t.type,hp:t.hp,s:t.s&&t.s.type})),
+      players:players.map(p=>({hp:Math.max(p.hp,30),food:p.food,water:p.water,have:p.have}))}));
+    $('pauseText').textContent='Voyage saved.';
+  }catch(e){$('pauseText').textContent='This browser blocked saving.';}
+}
+function readSave(){try{return JSON.parse(localStorage.getItem(SAVE));}catch(e){return null;}}
+
+function makeHud(i){
+  const root=document.createElement('div');root.className='hud';
+  root.style.left='0';root.style.width='100%';root.classList.toggle('hidden',i!==me);
+  root.innerHTML='<div class="inv"></div><div class="msg"></div><div class="cross">+</div><div class="prompt"></div><div class="stats"></div><div class="tools"></div><div class="menu hidden"></div>';
+  document.body.appendChild(root);
+  const q=c=>root.querySelector('.'+c);
+  const h={root,inv:q('inv'),msg:q('msg'),prompt:q('prompt'),stats:q('stats'),tools:q('tools'),menu:q('menu'),cache:{}};
+  h.menu.addEventListener('mousedown',e=>{e.stopPropagation();const r=e.target.closest('[data-r]');if(!r)return;if(net.role==='guest')send({craft:+r.dataset.r});else craft(players[i],+r.dataset.r);});
+  return h;
+}
+function html(h,part,value){if(h.cache[part]!==value){h.cache[part]=value;h[part].innerHTML=value;}}
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const costText=c=>Object.keys(c).map(k=>c[k]+' '+NAMES[k]).join(', ');
+const canPay=c=>Object.keys(c).every(k=>G.inv[k]>=c[k]);
+const pay=c=>{for(const k in c)G.inv[k]-=c[k];};
+function drawHud(p){
+  const h=hudEls[p.i];
+  html(h,'inv',Object.keys(NAMES).map(k=>NAMES[k]+': <b>'+(Number(G.inv[k])||0)+'</b>').join('<br>'));
+  const bar=(n,v,c)=>'<div class="bar"><i style="width:'+Math.ceil(v)+'%;background:'+c+'"></i><b>'+n+' '+Math.ceil(v)+'</b></div>';
+  html(h,'stats',(G.count>1?'<b>Player '+(p.i+1)+'</b>':'')+bar('Health',p.hp,'#c8403c')+bar('Food',p.food,'#c98a2c')+bar('Water',p.water,'#2e86c8'));
+  html(h,'tools',TOOLS.map((n,i)=>p.have[i]?'<span class="'+(p.tool===i?'on':'')+'">'+(i+1)+' '+n+(i===1?': '+RECIPES.find(r=>r.id===p.build).name:'')+'</span>':'').join(''));
+  html(h,'msg',p.msgT>0?esc(p.msg):'');
+  html(h,'prompt',esc(p.prompt)+(p.charge>0?'<br>'+'▮'.repeat(Math.min(10,Math.ceil(p.charge*10))):''));
+  h.menu.classList.toggle('hidden',!p.menu);
+  if(p.menu)html(h,'menu',RECIPES.map((r,i)=>'<div data-r="'+i+'" class="'+(p.sel===i?'sel':'')+'"><b>'+r.name+'</b>'+(r.tool&&p.have[r.tool]?' (owned)':canPay(r.cost)?' ✓':'')+'<small>'+costText(r.cost)+' · '+r.desc+'</small></div>').join(''));
+}
+// Steam: does nothing in a plain browser or when Steam is not running
+const invoke=window.__TAURI__&&window.__TAURI__.core.invoke;
+function unlock(id){if(invoke)invoke('unlock_achievement',{id}).catch(e=>console.warn(id,e));}
+function award(p,id){if(p.i===me)unlock(id);else send({ach:id});}
+if(invoke)invoke('steam_name').then(n=>{$('steam').textContent=n?'Signed in to Steam as '+n:'Steam not detected. Playing offline.';if(n)steamReady();}).catch(()=>{});
+function craft(p,i){
+  const r=RECIPES[i];p.sel=i;
+  if(r.tool){
+    if(p.have[r.tool]){p.tool=r.tool;p.menu=false;return;}
+    if(!canPay(r.cost)){say(p,'Need '+costText(r.cost));beep(150,.15);return;}
+    pay(r.cost);p.have[r.tool]=true;p.tool=r.tool;say(p,r.name+' crafted');award(p,'FIRST_TOOL');beep(700,.2);
+  }else{p.build=r.id;p.tool=1;say(p,'Face a spot and press Use to place: '+r.name+' ('+costText(r.cost)+')');}
+  p.menu=false;
+}
+
+const blank=()=>({f:0,s:0,turn:0,look:0,use:false,interact:false,act:false,next:false,craft:false,eat:false,up:false,down:false,slot:-1});
+let remote=blank(), padPrev={};
+let padBlocked=false;
+function getPad(){
+  if(padBlocked||!navigator.getGamepads)return null;
+  try{return [...navigator.getGamepads()].find(Boolean);}
+  catch(e){padBlocked=true;return null;}
+}
+function localInput(){
+  const k=c=>keys[c]?1:0, t=c=>!!tapped[c], o=blank();
+  o.f=k('KeyW')-k('KeyS')||k('ArrowUp')-k('ArrowDown');o.s=k('KeyD')-k('KeyA');o.turn=k('ArrowLeft')-k('ArrowRight');
+  o.use=mouseDown||mouseTap||!!keys.Space||t('Space');o.interact=!!keys.KeyE;o.act=t('KeyE');
+  o.next=t('KeyQ');o.craft=t('KeyC');o.eat=t('KeyF');o.up=t('KeyW')||t('ArrowUp');o.down=t('KeyS')||t('ArrowDown');
+  for(let n=0;n<4;n++)if(t('Digit'+(n+1)))o.slot=n;
+  const pad=getPad();
+  if(pad){
+    const dz=v=>Math.abs(v)>.2?v:0, b=n=>!!(pad.buttons[n]&&pad.buttons[n].pressed), edge=n=>b(n)&&!padPrev[n];
+    o.f=o.f||-dz(pad.axes[1]||0);o.s=o.s||dz(pad.axes[0]||0);o.turn=o.turn||-dz(pad.axes[2]||0);o.look=-dz(pad.axes[3]||0);
+    o.use=o.use||b(7)||b(0);o.interact=o.interact||b(2);o.act=o.act||edge(2);o.next=o.next||edge(5);o.craft=o.craft||edge(3);o.eat=o.eat||edge(1);
+    const up=pad.axes[1]<-.6||b(12), down=pad.axes[1]>.6||b(13);
+    o.up=o.up||up&&!padPrev.up;o.down=o.down||down&&!padPrev.down;
+    padPrev={up,down};for(let n=0;n<16;n++)padPrev[n]=b(n);
+  }
+  return o;
+}
+const EDGES=['act','next','craft','eat','up','down'];
+function readInput(p){
+  if(p.i===me)return paused?blank():localInput();
+  const o={...remote};
+  o.use=remote.use||!!remote.tapUse;
+  EDGES.forEach(k=>remote[k]=false);remote.slot=-1;remote.tapUse=false;
+  return o;
+}
+const fwd=p=>({x:-Math.sin(p.yaw),z:-Math.cos(p.yaw)});
+const dist=(a,b,c,d)=>Math.hypot(a-c,b-d);
+
+function buildTarget(p){
+  const f=fwd(p);let x=cellOf(p.x+f.x*1.7),z=cellOf(p.z+f.z*1.7);
+  const t=G.tiles.get(key(x,z));
+  const adjacent=[[1,0],[-1,0],[0,1],[0,-1]].some(d=>G.tiles.has(key(x+d[0],z+d[1])));
+  return{x,z,t,adjacent};
+}
+function useHammer(p){
+  const b=buildTarget(p), r=RECIPES.find(r=>r.id===p.build);
+  if(b.t&&b.t.hp<100){
+    if(G.inv.wood<1)return say(p,'Need 1 plank to repair');
+    G.inv.wood--;b.t.hp=100;b.t.mesh.position.y=0;say(p,'Repaired');beep(300,.1,'square');return;
+  }
+  if(r.id==='floor'||r.id==='net'){
+    if(b.t)return say(p,'That spot is taken. Face open water next to the raft.');
+    if(!b.adjacent)return say(p,'It must connect to the raft');
+  }else if(!b.t||b.t.type!=='floor'||b.t.s)return say(p,'Face an empty floor section');
+  if(!canPay(r.cost))return say(p,'Need '+costText(r.cost));
+  pay(r.cost);beep(260,.15,'square');
+  if(r.id==='floor'||r.id==='net')addTile(b.x,b.z,r.id);
+  else{
+    addStructure(b.t,r.id);
+    if(r.id==='beacon'){G.won=true;endScreen('Rescued!','Your beacon was spotted after '+(1+Math.floor(G.t/240))+' day(s).',true);}
+    p.build='floor';
+  }
+}
+function interaction(p,input,dt){
+  const other=players.find(o=>o!==p&&o.hp<=0&&dist(o.x,o.z,p.x,p.z)<2.5);
+  if(other){
+    p.prompt='Hold Interact to revive Player '+(other.i+1);
+    if(input.interact){p.revive+=dt;p.prompt+=' '+Math.round(p.revive/3*100)+'%';if(p.revive>=3){other.hp=40;other.food=Math.max(other.food,25);other.water=Math.max(other.water,25);p.revive=0;sayAll('Back on your feet!');}}
+    else p.revive=0;
+    return;
+  }
+  const f=fwd(p);
+  const t=[tileAt(p.x+f.x*1.3,p.z+f.z*1.3),tileAt(p.x,p.z)].find(t=>t&&t.s);
+  if(!t)return;
+  const s=t.s;
+  if(s.type==='purifier'){
+    if(s.state==='empty'){p.prompt='Interact: boil sea water (1 plank)';if(input.act){if(G.inv.wood<1)say(p,'Need 1 plank for fuel');else{G.inv.wood--;s.state='busy';s.time=14;}}}
+    else if(s.state==='busy')p.prompt='Purifying... '+Math.ceil(s.time)+'s';
+    else{p.prompt='Interact: drink fresh water';if(input.act){p.water=Math.min(100,p.water+55);s.state='empty';beep(420,.25,'sine');}}
+  }
+  if(s.type==='grill'){
+    if(s.state==='empty'){p.prompt='Interact: grill a raw fish';if(input.act){if(G.inv.raw<1)say(p,'No raw fish');else{G.inv.raw--;s.state='busy';s.time=12;}}}
+    else if(s.state==='busy')p.prompt='Cooking... '+Math.ceil(s.time)+'s';
+    else{p.prompt='Interact: take cooked fish';if(input.act){G.inv.cooked++;s.state='empty';beep(600,.1);}}
+  }
+}
+function consume(p){
+  if(p.water<70&&G.inv.fruit&&(p.water<p.food||!G.inv.cooked)){G.inv.fruit--;p.water=Math.min(100,p.water+20);p.food=Math.min(100,p.food+12);say(p,'Ate juicy fruit');}
+  else if(G.inv.cooked){G.inv.cooked--;p.food=Math.min(100,p.food+45);p.hp=Math.min(100,p.hp+10);say(p,'Ate cooked fish');}
+  else if(G.inv.fruit){G.inv.fruit--;p.water=Math.min(100,p.water+20);p.food=Math.min(100,p.food+12);say(p,'Ate juicy fruit');}
+  else if(G.inv.raw){G.inv.raw--;p.food=Math.min(100,p.food+12);p.hp=Math.max(1,p.hp-8);say(p,'Raw fish... that hurt your stomach');}
+  else return say(p,'Nothing to eat');
+  beep(340,.12);
+}
+function spearHit(p){
+  const f=fwd(p),dx=G.shark.x-p.x,dz=G.shark.z-p.z,d=Math.hypot(dx,dz);
+  p.swing=.25;beep(200,.08,'sawtooth');
+  if(d<4.5&&(dx*f.x+dz*f.z)/(d||1)>.4&&G.shark.state!=='flee'){G.shark.state='flee';G.shark.timer=6;say(p,'You drove off the shark!');award(p,'SHARK_REPELLED');beep(90,.35,'sawtooth',.15);}
+}
+
+function updatePlayer(p,dt){
+  const input=readInput(p);
+  p.msgT-=dt;p.cool-=dt;p.swing=Math.max(0,p.swing-dt);p.prompt='';
+  const pressed=input.use&&!p.prevUse, released=!input.use&&p.prevUse;p.prevUse=input.use;
+  if(p.hp<=0){p.prompt=G.count>1?'You are down. Your partner can revive you.':'';p.menu=false;p.charge=0;return;}
+  if(input.craft){p.menu=!p.menu;p.charge=0;if(p.menu&&p.i===me&&document.pointerLockElement)document.exitPointerLockSilently();}
+  if(p.menu){
+    if(input.up)p.sel=(p.sel+RECIPES.length-1)%RECIPES.length;
+    if(input.down)p.sel=(p.sel+1)%RECIPES.length;
+    if(pressed&&!(p.i===me&&(mouseDown||mouseTap)))craft(p,p.sel);
+  }else{
+    p.yaw+=input.turn*2.4*dt;p.pitch=Math.max(-1.3,Math.min(1,p.pitch+input.look*1.8*dt));
+    const swimming=!tileAt(p.x,p.z), sp=(swimming?2.4:3.8)*dt, f=fwd(p), len=Math.max(1,Math.hypot(input.f,input.s));
+    p.x+=(f.x*input.f-f.z*input.s)/len*sp;p.z+=(f.z*input.f+f.x*input.s)/len*sp;
+    p.x=Math.max(-25,Math.min(25,p.x));p.z=Math.max(-32,Math.min(25,p.z));
+    if(swimming){p.z+=.45*dt;p.prompt='Swimming! Get back to the raft.';}
+    if(input.slot>=0&&p.have[input.slot])p.tool=input.slot;
+    if(input.next){do p.tool=(p.tool+1)%4;while(!p.have[p.tool]);p.charge=0;}
+    if(input.eat)consume(p);
+    if(p.tool===0){
+      if(!p.hook){
+        if(input.use)p.charge=Math.min(1,p.charge+dt*1.1);
+        if((released||!input.use)&&p.charge>0){
+          const range=4+p.charge*13;
+          p.hook={x:p.x,z:p.z,tx:p.x+f.x*range,tz:p.z+f.z*range,back:false,load:[]};p.charge=0;beep(240,.1,'sine');
+        }
+      }else if(pressed)p.hook.back=true;
+    }else if(p.tool===1){
+      if(pressed)useHammer(p);
+      if(!p.prompt){const b=buildTarget(p);p.prompt=b.t&&b.t.hp<100?'Use: repair ('+Math.round(b.t.hp)+'%)':'';}
+    }else if(p.tool===2){
+      if(pressed&&p.cool<=0){p.cool=.5;spearHit(p);}
+    }else if(p.tool===3){
+      if(pressed){
+        if(!p.fish){p.fish={wait:3+Math.random()*6,bite:1.6};beep(300,.15,'sine');}
+        else{if(p.fish.wait<=0){G.inv.raw++;say(p,'Caught a fish!');beep(760,.2);}else say(p,'Reeled in too early');p.fish=null;}
+      }
+      if(p.fish){
+        if(input.f||input.s)p.fish=null;
+        else if(p.fish.wait>0){p.fish.wait-=dt;p.prompt='Waiting for a bite...';if(p.fish.wait<=0)beep(900,.25,'square');}
+        else{p.fish.bite-=dt;p.prompt='BITE! Press Use now!';if(p.fish.bite<=0){p.fish=null;say(p,'It got away');}}
+      }
+    }
+    if(p.tool!==3)p.fish=null;
+    interaction(p,input,dt);
+  }
+  const h=p.hook;
+  if(h){
+    const goalX=h.back?p.x:h.tx, goalZ=h.back?p.z:h.tz;
+    const dx=goalX-h.x,dz=goalZ-h.z,d=Math.hypot(dx,dz),step=(h.back?9:15)*dt;
+    if(d<=Math.max(step,h.back?.8:.05)){
+      if(h.back){h.load.forEach(i=>{if(G.debris.includes(i))collect(i,p);});p.hook=null;}else h.back=true;
+    }else{h.x+=dx/d*step;h.z+=dz/d*step;}
+    if(p.hook){
+      for(const i of G.debris)if(!i.hooked&&dist(i.mesh.position.x,i.mesh.position.z,h.x,h.z)<1){i.hooked=p;h.load.push(i);beep(440,.05);}
+      h.load.forEach(i=>i.mesh.position.set(h.x,.15,h.z));
+    }
+  }
+  if(!tileAt(p.x,p.z))for(const d of[...G.debris])if(!d.hooked&&dist(d.mesh.position.x,d.mesh.position.z,p.x,p.z)<1)collect(d,p);
+  p.food=Math.max(0,p.food-dt*.22);p.water=Math.max(0,p.water-dt*.3);
+  if(!p.food||!p.water)p.hp-=dt*1.5;else if(p.food>50&&p.water>50)p.hp=Math.min(100,p.hp+dt*.8);
+  p.hp=Math.max(0,p.hp);
+}
+
+function updateShark(dt){
+  const s=G.shark;s.timer-=dt;s.angle+=dt*.35;
+  const swimmer=players.find(p=>p.hp>0&&!tileAt(p.x,p.z));
+  const go=(x,z,speed)=>{const dx=x-s.x,dz=z-s.z,d=Math.hypot(dx,dz);if(d>.05){const m=Math.min(d,speed*dt);s.x+=dx/d*m;s.z+=dz/d*m;shark.rotation.y=Math.atan2(-dx,-dz);}return d;};
+  let depth=-.45;
+  if(s.state==='flee'){go(s.x*2||20,s.z*2||20,5);const r=Math.hypot(s.x,s.z);if(r>28){s.x*=28/r;s.z*=28/r;}depth=-1.2;if(s.timer<=0){s.state='circle';s.timer=35+Math.random()*30;}}
+  else if(swimmer&&G.t>8){
+    if(go(swimmer.x,swimmer.z,3.1)<1.3){swimmer.hp=Math.max(0,swimmer.hp-30);say(swimmer,'The shark bit you!');beep(80,.4,'sawtooth',.18);s.state='flee';s.timer=4;}
+  }else if(s.state==='circle'){
+    const r=9+G.tiles.size*.15;go(Math.cos(s.angle)*r,Math.sin(s.angle)*r,4);
+    if(s.timer<=0){
+      const edge=[...G.tiles.values()].filter(t=>!t.s&&[[1,0],[-1,0],[0,1],[0,-1]].some(d=>!G.tiles.has(key(t.x+d[0],t.z+d[1]))));
+      if(edge.length&&G.tiles.size>3){s.target=edge[Math.random()*edge.length|0];s.state='attack';sayAll('The shark is going for the raft! Spear it or repair.');beep(110,.6,'sawtooth',.12);}
+      else s.timer=20;
+    }
+  }else{
+    const t=s.target;
+    if(!t||!G.tiles.has(key(t.x,t.z))||t.s){s.state='circle';s.timer=25;}
+    else{
+      const open=[[1,0],[-1,0],[0,1],[0,-1]].find(d=>!G.tiles.has(key(t.x+d[0],t.z+d[1])))||[1,0];
+      const d=go(t.x*S+open[0]*1.8,t.z*S+open[1]*1.8,4.5);
+      if(d<.3){
+        shark.rotation.y=Math.atan2(open[0],open[1]);depth=-.15+Math.sin(G.t*14)*.1;
+        t.hp-=dt*11;t.mesh.position.y=Math.sin(G.t*30)*.03;
+        if(t.hp<=0){removeTile(t);sayAll('A raft section was destroyed!');beep(60,.5,'square',.15);s.state='flee';s.timer=5;}
+      }
+    }
+  }
+  shark.position.set(s.x,depth,s.z);shark.userData.tail.rotation.y=Math.sin(G.t*8)*.5;
+}
+
+function update(dt){
+  G.t+=dt;
+  const sails=[...G.tiles.values()].filter(t=>t.s&&t.s.type==='sail').length, drift=1.1+Math.min(sails,3)*.4;
+  G.spawn-=dt*drift;
+  if(G.spawn<=0&&G.debris.length<45){spawnDebris(false);G.spawn=1.1;}
+  for(const d of[...G.debris]){
+    const m=d.mesh.position;
+    if(!d.hooked){
+      m.z+=drift*dt;m.y=wave(m.x,m.z,G.t)+.08;
+      const t=tileAt(m.x,m.z);
+      if(t){
+        if(t.type==='net'){collect(d,null);continue;}
+        const side=m.x>=t.x*S?1:-1;m.z-=drift*dt;m.x+=side*dt*2;
+      }
+      if(m.z>30||Math.abs(m.x)>35)removeDebris(d);
+    }else if(!d.hooked.hook)d.hooked=null;
+  }
+  G.tiles.forEach(t=>{
+    const s=t.s;if(s&&s.state==='busy'){s.time-=dt;if(s.time<=0){s.state='ready';beep(880,.3,'sine');}}
+  });
+  updateStructures();
+  players.forEach(p=>updatePlayer(p,dt));
+  updateShark(dt);
+  if(!G.over&&players.every(p=>p.hp<=0))endScreen('Lost at sea','You survived '+(1+Math.floor(G.t/240))+' day(s).',false);
+}
+function updateStructures(){
+  G.tiles.forEach(t=>{
+    const s=t.s;if(!s)return;
+    const u=s.mesh.userData;
+    if(u.water)u.water.visible=s.state==='ready';
+    if(u.fire){u.fire.visible=s.state==='busy';u.fish.visible=s.state!=='empty';u.fish.material=mat(s.state==='ready'?0x9a5a28:0xd9a0a0);}
+  });
+}
+
+function draw(){
+  const t=G?G.t:performance.now()/1000;
+  const pos=seaGeo.attributes.position;
+  for(let i=0;i<pos.count;i++)pos.setY(i,wave(pos.getX(i),pos.getZ(i),t)-.05);
+  pos.needsUpdate=true;
+  const light=Math.max(0,Math.min(1,.65+Math.sin(t/240*Math.PI*2+.5)*.8));
+  const sky=new THREE.Color(0x0b1830).lerp(new THREE.Color(0x8fd0ee),light);
+  scene.background.copy(sky);scene.fog.color.copy(sky);
+  hemi.intensity=.35+.45*light;sun.intensity=.15+.7*light;sun.position.set(Math.cos(t/240*6.28)*20,20,10);
+  const w=innerWidth,h=innerHeight;
+  if(!G){renderer.setScissorTest(false);renderer.setViewport(0,0,w,h);const c=draw.cam||(draw.cam=new THREE.PerspectiveCamera(60,1,.1,200));c.aspect=w/h;c.updateProjectionMatrix();c.position.set(Math.sin(t*.08)*10,4,Math.cos(t*.08)*10);c.lookAt(0,0,0);shark.visible=false;renderer.render(scene,c);return;}
+  shark.visible=true;
+  for(const p of players){
+    const swimming=!tileAt(p.x,p.z), base=swimming?-.55+wave(p.x,p.z,t):DECK;
+    p.mesh.position.set(p.x,base,p.z);p.mesh.rotation.y=p.yaw;p.mesh.rotation.z=p.hp<=0?Math.PI/2:0;
+    p.cam.position.set(p.x,base+(p.hp<=0?.5:1.5),p.z);p.cam.rotation.set(p.pitch,p.yaw,0);
+    setHeld(p);p.held.position.z=-.7-Math.sin(p.swing/.25*Math.PI)*.5;
+    p.hookMesh.visible=p.rope.visible=!!p.hook||!!p.fish;
+    if(p.hook||p.fish){
+      const f=fwd(p), hx=p.hook?p.hook.x:p.x+f.x*5, hz=p.hook?p.hook.z:p.z+f.z*5;
+      const dip=p.fish&&p.fish.wait<=0?Math.sin(t*20)*.15:0;
+      p.hookMesh.position.set(hx,.2+dip,hz);p.hookMesh.rotation.y=p.yaw;
+      p.rope.geometry.setFromPoints([new THREE.Vector3(p.x+f.x*.4-f.z*.25,base+1.1,p.z+f.z*.4+f.x*.25),p.hookMesh.position]);
+    }
+  }
+  const p=players[me];
+  players.forEach(o=>{o.mesh.visible=o!==p;o.held.visible=o===p&&o.hp>0;});
+  p.cam.aspect=w/h;p.cam.updateProjectionMatrix();
+  renderer.setViewport(0,0,w,h);renderer.setScissorTest(false);
+  renderer.render(scene,p.cam);
+  drawHud(p);
+  $('clock').textContent='Day '+(1+Math.floor(G.t/240))+(light<.35?' · Night':'')+(net.role?' · Network':'');
+}
+
+let sending=false;
+function send(o){
+  if(net.steam){
+    if(!net.connected)return;
+    sending=true;
+    invoke('net_send',{data:JSON.stringify(o)}).catch(e=>console.warn(e)).finally(()=>{sending=false;});
+  }else if(net.ch&&net.ch.readyState==='open')net.ch.send(JSON.stringify(o));
+}
+const P_KEYS=['x','z','yaw','pitch','hp','food','water','tool','have','build','charge','hook','fish','menu','sel','msg','msgT','prompt','swing'];
+function snapshot(){
+  const r=v=>Math.round(v*100)/100;
+  return{
+    t:G.t,inv:G.inv,end:G.end,sounds,
+    tiles:[...G.tiles.values()].map(t=>[t.x,t.z,t.type,t.hp,t.mesh.position.y,t.s&&t.s.type,t.s&&t.s.state,t.s&&t.s.time]),
+    debris:G.debris.map(d=>[d.id,d.k,r(d.mesh.position.x),r(d.mesh.position.y),r(d.mesh.position.z),r(d.mesh.rotation.y)]),
+    shark:[shark.position.x,shark.position.y,shark.position.z,shark.rotation.y,shark.userData.tail.rotation.y],
+    players:players.map(p=>{const o={};for(const k of P_KEYS)o[k]=k==='hook'&&p.hook?{x:p.hook.x,z:p.hook.z}:p[k];return o;})
+  };
+}
+function applySnapshot(w){
+  G.t=w.t;G.inv=w.inv;
+  const seen=new Set();
+  for(const [x,z,type,hp,y,st,state,time] of w.tiles){
+    const k=key(x,z);seen.add(k);
+    let t=G.tiles.get(k);
+    if(t&&(t.type!==type||(t.s&&t.s.type)!==(st||undefined)&&t.s)){removeTile(t);t=null;}
+    if(!t)t=addTile(x,z,type,hp);
+    t.hp=hp;t.mesh.position.y=y;
+    if(st){if(!t.s)addStructure(t,st);t.s.state=state;t.s.time=time;}
+  }
+  [...G.tiles.values()].forEach(t=>{if(!seen.has(key(t.x,t.z)))removeTile(t);});
+  const old=new Map(G.debris.map(d=>[d.id,d]));
+  G.debris=w.debris.map(([id,k,x,y,z,ry])=>{
+    let d=old.get(id);old.delete(id);
+    if(!d){d={id,k,mesh:debrisMesh(k),hooked:null};scene.add(d.mesh);}
+    d.mesh.position.set(x,y,z);d.mesh.rotation.y=ry;return d;
+  });
+  old.forEach(d=>scene.remove(d.mesh));
+  shark.position.set(w.shark[0],w.shark[1],w.shark[2]);shark.rotation.y=w.shark[3];shark.userData.tail.rotation.y=w.shark[4];
+  updateStructures();
+  w.players.forEach((s,i)=>{
+    const p=players[i];if(!p)return;
+    const yaw=p.yaw,pitch=p.pitch,wasMenu=p.menu;
+    Object.assign(p,s);
+    if(i===me){p.yaw=yaw;p.pitch=pitch;if(p.menu&&!wasMenu&&document.pointerLockElement)document.exitPointerLockSilently();}
+  });
+  w.sounds.forEach(a=>beep(...a));
+  if(w.end&&(!G.end||G.end.title!==w.end.title)){G.end=w.end;endScreen(w.end.title,w.end.text,w.end.won);}
+}
+function onMessage(m){
+  if(net.role==='guest'){if(m.ach){if(['FIRST_TOOL','SHARK_REPELLED'].includes(m.ach))unlock(m.ach);}else if(G)applySnapshot(m);return;}
+  if(!G||!players[1])return;
+  if(m.craft!==undefined){if(RECIPES[m.craft]&&players[1].hp>0)craft(players[1],m.craft);return;}
+  const i=m.input,p=players[1];
+  if(!i)return;
+  const axis=v=>Math.max(-1,Math.min(1,Number(v)||0));
+  remote.f=axis(i.f);remote.s=axis(i.s);remote.use=!!i.use;remote.interact=!!i.interact;
+  for(const k of EDGES)remote[k]=remote[k]||!!i[k];
+  if([0,1,2,3].includes(i.slot))remote.slot=i.slot;
+  if(i.use)remote.tapUse=true;
+  if(p.hp>0&&Number.isFinite(m.yaw)&&Number.isFinite(m.pitch)){p.yaw=m.yaw;p.pitch=Math.max(-1.3,Math.min(1,m.pitch));}
+}
+let pending=blank(), sendT=0;
+function guestTick(dt){
+  const p=players[me], i=paused?blank():localInput();
+  if(!paused&&!p.menu&&p.hp>0){p.yaw+=i.turn*2.4*dt;p.pitch=Math.max(-1.3,Math.min(1,p.pitch+i.look*1.8*dt));}
+  if(p.menu&&(mouseDown||mouseTap))i.use=false;
+  for(const k of EDGES)pending[k]=pending[k]||i[k];
+  if(i.slot>=0)pending.slot=i.slot;
+  pending.use=pending.use||i.use;
+  sendT-=dt;
+  if(sendT<=0){
+    sendT=.05;
+    send({input:{...pending,f:i.f,s:i.s,interact:i.interact},yaw:p.yaw,pitch:p.pitch});
+    pending=blank();
+  }
+}
+function hostSend(dt){
+  sendT-=dt;
+  const busy=net.steam?!net.connected||sending:!net.ch||net.ch.readyState!=='open'||net.ch.bufferedAmount>200000;
+  if(sendT>0||busy)return;
+  sendT=.066;send(snapshot());sounds=[];
+}
+
+function closeNet(){
+  if(net.steam){if(net.connected)sending=false;invoke('net_leave').catch(()=>{});}
+  const pc=net.pc;net={role:null,pc:null,ch:null};
+  if(pc)pc.close();
+  remote=blank();pending=blank();sounds=[];
+}
+function lost(){
+  if(net.role==='host'&&G&&players[1]){
+    const p=players.pop();scene.remove(p.mesh,p.hookMesh,p.rope,p.cam);hudEls.pop().root.remove();
+    G.debris.forEach(d=>{if(d.hooked===p)d.hooked=null;});
+    G.count=1;closeNet();say(players[0],'Player 2 disconnected. You are sailing solo.');
+  }else if(net.role==='guest'){toTitle('Connection to the host was lost.');}
+  else $('status').textContent='Connection failed. Press Back and try again.';
+}
+function newPeer(){
+  const pc=new RTCPeerConnection({iceServers:[]});
+  pc.onconnectionstatechange=()=>{if(net.pc===pc&&pc.connectionState==='failed')lost();};
+  return pc;
+}
+function wire(ch){
+  net.ch=ch;const pc=net.pc;
+  ch.onmessage=e=>{if(net.pc===pc)onMessage(JSON.parse(e.data));};
+  ch.onclose=()=>{if(net.pc===pc)lost();};
+  ch.onopen=()=>{
+    if(net.pc!==pc)return;
+    if(net.role==='host')startGame(2,$('useSave').checked?readSave():null);
+    else startGame(2,null,true);
+  };
+}
+function gathered(pc){
+  return new Promise(done=>{
+    if(pc.iceGatheringState==='complete')return done();
+    pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete')done();});
+    setTimeout(done,3000);
+  });
+}
+const encode=d=>btoa(JSON.stringify({type:d.type,sdp:d.sdp}));
+const decode=t=>JSON.parse(atob(t.replace(/\s/g,'')));
+function copy(el){
+  el.select();
+  const fallback=()=>document.execCommand('copy');
+  if(navigator.clipboard)navigator.clipboard.writeText(el.value).catch(fallback);else fallback();
+  $('status').textContent='Code copied.';
+}
+async function openLobby(role){
+  closeNet();net.role=role;
+  const host=role==='host';
+  $('title').classList.add('hidden');$('lobby').classList.remove('hidden');
+  $('codeA').value='';$('codeB').value='';$('status').textContent='';
+  $('lobbyTitle').textContent=host?'Host a game':'Join a game';
+  $('step1').textContent=host?'1. Send this invite code to your friend':'1. Paste the invite code from the host';
+  $('step2').textContent=host?'2. Paste the reply code your friend sends back':'2. Send this reply code back to the host';
+  $('btnA').textContent=host?'Copy invite code':'Create reply code';
+  $('btnB').textContent=host?'Connect':'Copy reply code';
+  $('codeA').readOnly=host;$('codeB').readOnly=!host;
+  $('useSaveRow').classList.toggle('hidden',!host||!readSave());$('useSave').checked=false;
+  try{
+    const pc=net.pc=newPeer();
+    if(host){
+      wire(pc.createDataChannel('game'));
+      $('status').textContent='Creating invite code...';
+      await pc.setLocalDescription(await pc.createOffer());await gathered(pc);
+      if(net.pc!==pc)return;
+      $('codeA').value=encode(pc.localDescription);$('status').textContent='';
+      $('btnA').onclick=()=>copy($('codeA'));
+      $('btnB').onclick=async()=>{
+        try{await pc.setRemoteDescription(decode($('codeB').value));$('status').textContent='Connecting...';}
+        catch(e){$('status').textContent='That reply code did not work. Check you pasted all of it.';}
+      };
+    }else{
+      pc.ondatachannel=e=>wire(e.channel);
+      $('btnB').onclick=()=>{if($('codeB').value)copy($('codeB'));};
+      $('btnA').onclick=async()=>{
+        try{
+          await pc.setRemoteDescription(decode($('codeA').value));
+          await pc.setLocalDescription(await pc.createAnswer());await gathered(pc);
+          $('codeB').value=encode(pc.localDescription);$('status').textContent='Send the reply code, then wait for the host to connect.';
+        }catch(e){$('status').textContent='That invite code did not work. Check you pasted all of it.';}
+      };
+    }
+  }catch(e){$('status').textContent='This browser could not start a network connection.';}
+}
+// ---- Steam sessions ----
+let invite=null;
+function steamReady(){
+  ['steamHost','steamJoin'].forEach(i=>$(i).classList.remove('hidden'));
+  let busy=false,tick=0;
+  setInterval(async()=>{
+    if(busy||(!net.steam&&tick++%16))return;
+    busy=true;
+    try{
+      const r=await invoke('net_poll'), session=net;
+      for(const m of r.messages){if(net!==session||!net.steam)break;steamMessage(JSON.parse(m));}
+      for(const e of r.events)steamEvent(e);
+    }catch(e){console.warn(e);}
+    busy=false;
+  },30);
+}
+function steamMessage(m){
+  if(m.bye){if(net.connected)lost();else toTitle('The other player left.');return;}
+  if(net.role==='host'){
+    if(m.hello){
+      if(net.connected)return;
+      net.connected=true;startGame(2,$('sSave').checked?readSave():null);send({welcome:1});
+    }else if(net.connected)onMessage(m);
+  }else if(m.welcome){net.connected=true;clearTimeout(net.timer);startGame(2,null,true);net.connected=true;}
+  else if(net.connected)onMessage(m);
+}
+function steamEvent(e){
+  if(e.kind==='invite'){
+    invite=e.detail;
+    if(!G){steamStart('guest',invite);}
+    else{$('invited').classList.remove('hidden');sayAll('Steam invite received. Quit to title to accept it.');}
+    return;
+  }
+  if(e.kind==='lobbies'){gameButtons($('publics'),JSON.parse(e.detail),'No public games right now.');return;}
+  if(e.kind==='error'&&!net.steam){toTitle(e.detail);return;}
+  if(!net.steam)return;
+  if(e.kind==='hosting'){
+    $('sStatus').textContent='Lobby open. Waiting for a player to join...';
+    $('sInvite').classList.remove('hidden');
+    if($('sVis').value!=='friends'){$('sCode').value=toCode(e.detail);show('sCode',true);show('sCopy',true);}
+  }
+  if(e.kind==='joined'){
+    $('sStatus').textContent='Joined. Connecting to the host...';
+    net.connected=true;send({hello:1});net.connected=false;
+    const session=net;
+    net.timer=setTimeout(()=>{if(net===session&&!net.connected)toTitle('The host did not respond.');},20000);
+  }
+  if(e.kind==='left'){if(net.connected)lost();else toTitle(e.detail);}
+  if(e.kind==='error')toTitle(e.detail);
+}
+// Join codes are the Steam lobby id written in base 36.
+const toCode=id=>BigInt(id).toString(36).toUpperCase();
+function fromCode(text){
+  const code=text.replace(/[\s-]/g,'').toLowerCase();
+  if(!/^[0-9a-z]{8,13}$/.test(code))return null;
+  let n=0n;for(const c of code)n=n*36n+BigInt(parseInt(c,36));
+  return n<(1n<<64n)?n.toString():null;
+}
+const show=(id,v)=>$(id).classList.toggle('hidden',!v);
+function gameButtons(box,games,empty){
+  box.textContent=games.length?'':empty;
+  for(const g of games){
+    const b=document.createElement('button');b.textContent='Join '+g.name;
+    b.onclick=()=>steamConnect('guest',g.lobby);box.append(b);
+  }
+}
+async function listGames(){
+  $('friends').textContent=$('publics').textContent='Searching...';
+  invoke('net_public_games').catch(e=>{$('publics').textContent=String(e);});
+  try{gameButtons($('friends'),await invoke('net_friend_games'),'No friends are hosting right now.');}
+  catch(e){$('friends').textContent=String(e);}
+}
+// Shows the Steam screen; with a lobby id (an invite) it joins straight away.
+function steamStart(role,lobby){
+  closeNet();clearWorld();paused=true;
+  const host=role==='host';
+  ['title','lobby','pause','clock'].forEach(i=>show(i,false));
+  show('steamScreen',true);show('invited',false);
+  $('sTitle').textContent=host?'Host a Steam game':'Join a Steam game';
+  $('sStatus').textContent='';$('sCode').value='';$('sCode').readOnly=host;$('sCode').placeholder='JOIN CODE';
+  show('sHostBox',host);show('sCreate',host);show('sCode',!host);show('sCopy',false);
+  show('sJoinBox',!host);show('sRefresh',!host);show('sInvite',false);
+  show('sSaveRow',host&&!!readSave());$('sSave').checked=false;$('sVis').disabled=false;
+  if(lobby)steamConnect(role,lobby);else if(!host)listGames();
+}
+function steamConnect(role,lobby){
+  const host=role==='host';
+  closeNet();
+  net={role,pc:null,ch:null,steam:true,connected:false};
+  if(!host){invite=null;show('sJoinBox',false);show('sCode',false);show('sRefresh',false);}
+  else{show('sCreate',false);$('sVis').disabled=true;}
+  $('sStatus').textContent=host?'Creating lobby...':'Joining...';
+  invoke(host?'net_host':'net_join',host?{visibility:$('sVis').value}:{lobby}).catch(e=>toTitle(String(e)));
+}
+$('sCreate').onclick=()=>steamConnect('host');
+$('sJoinCode').onclick=()=>{
+  const id=fromCode($('sCode').value);
+  if(id)steamConnect('guest',id);else $('sStatus').textContent='That does not look like a join code.';
+};
+$('sCopy').onclick=()=>{copy($('sCode'));$('sStatus').textContent='Code copied. Waiting for a player to join...';};
+$('steamHost').onclick=()=>steamStart('host');
+$('steamJoin').onclick=()=>steamStart('guest');
+$('invited').onclick=()=>steamStart('guest',invite);
+$('sRefresh').onclick=listGames;
+$('sInvite').onclick=()=>invoke('net_invite').catch(e=>{$('sStatus').textContent=String(e);});
+$('sBack').onclick=()=>toTitle();
+
+function toTitle(note=''){
+  closeNet();clearWorld();paused=true;
+  ['pause','clock','lobby','steamScreen'].forEach(i=>$(i).classList.add('hidden'));
+  $('title').classList.remove('hidden');$('load').classList.toggle('hidden',!readSave());
+  $('note').textContent=note;
+}
+
+function setPaused(v,title){
+  paused=v;
+  $('pause').classList.toggle('hidden',!v);
+  if(v){
+    $('pauseTitle').textContent=title||'Paused';$('pauseText').textContent='';
+    $('resume').classList.toggle('hidden',G.over);$('save').classList.toggle('hidden',G.over||G.won||net.role==='guest');
+    if(net.role&&!title)$('pauseTitle').textContent='Menu (the game keeps running)';
+    mouseDown=false;for(const k in keys)delete keys[k];
+    if(document.pointerLockElement)document.exitPointerLockSilently();
+  }
+}
+function endScreen(title,text,won){
+  if(!won)G.over=true;
+  G.end={title,text,won};
+  if(won)unlock('RESCUED');
+  setPaused(true,title);$('pauseText').textContent=text+(won?' You can keep sailing.':'');
+}
+let silentUnlock=false;
+document.exitPointerLockSilently=()=>{silentUnlock=true;document.exitPointerLock();};
+function lockMouse(){try{const r=renderer.domElement.requestPointerLock();if(r&&r.catch)r.catch(()=>{});}catch(e){}}
+document.addEventListener('pointerlockchange',()=>{
+  if(document.pointerLockElement)return;
+  if(silentUnlock){silentUnlock=false;return;}
+  if(G&&!paused)setPaused(true);
+});
+addEventListener('keydown',e=>{
+  if(!G)return;
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Slash','Enter','NumpadEnter'].includes(e.code))e.preventDefault();
+  if(e.code==='Escape'&&!G.over){setPaused(!paused);return;}
+  if(paused)return;
+  if(!e.repeat)tapped[e.code]=true;keys[e.code]=true;
+});
+addEventListener('keyup',e=>{keys[e.code]=false;});
+addEventListener('blur',()=>{for(const k in keys)delete keys[k];mouseDown=false;});
+renderer.domElement.addEventListener('mousedown',e=>{if(!G||paused||e.button)return;mouseDown=mouseTap=true;if(!document.pointerLockElement&&!players[me].menu)lockMouse();});
+addEventListener('mouseup',()=>{mouseDown=false;});
+addEventListener('mousemove',e=>{
+  if(!G||paused||players[me].menu||players[me].hp<=0)return;
+  if(!document.pointerLockElement&&!mouseDown)return;
+  const p=players[me];p.yaw-=e.movementX*.0024;p.pitch=Math.max(-1.3,Math.min(1,p.pitch-e.movementY*.0024));
+});
+addEventListener('wheel',()=>{if(G&&!paused){tapped.KeyQ=true;}});
+function resize(){renderer.setSize(innerWidth,innerHeight);}
+addEventListener('resize',resize);
+$('solo').onclick=()=>{$('solo').blur();startGame(1);};
+$('host').onclick=()=>openLobby('host');
+$('join').onclick=()=>openLobby('guest');
+$('back').onclick=()=>toTitle();
+$('load').onclick=()=>{const d=readSave();if(d){$('load').blur();startGame(1,d);}};
+$('load').classList.toggle('hidden',!readSave());
+$('resume').onclick=()=>{$('resume').blur();setPaused(false);lockMouse();};
+$('save').onclick=saveGame;
+$('quit').onclick=()=>toTitle();
+
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(G){
+    if(net.role==='guest')guestTick(dt);
+    else if(net.role==='host'){if(!G.over)update(dt);hostSend(dt);}
+    else if(!paused)update(dt);
+  }
+  for(const k in tapped)delete tapped[k];mouseTap=false;
+  draw();
+  requestAnimationFrame(frame);
+}
+resize();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
