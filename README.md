@@ -40,3 +40,13 @@ in this game's browser, but treat them as unlisted rather than secret.
 A host cannot kick a player; quit to the title screen to close the lobby.
 
 Code: `src-tauri/src/net.rs`. Invites that *launch* the game need your own App ID.
+
+sudo apt install libwebkit2gtk-4.1-dev \
+  build-essential \
+    curl \
+      wget \
+        file \
+          libxdo-dev \
+            libssl-dev \
+              libayatana-appindicator3-dev \
+                librsvg2-dev
